@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Age Calculator Pro+</title>
+<style>
+  :root {
+    --accent: #6c63ff;
+    --bg1: #74ebd5;
+    --bg2: #ACB6E5;
+    --card: #ffffff;
+    --muted: #666;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: linear-gradient(135deg, var(--bg1), var(--bg2));
+    padding: 20px;
+  }
+  h1 { margin-bottom: 5px; }
+  .container {
+    max-width: 900px;
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 400px;
+    gap: 20px;
+  }
+  .card {
+    background: rgba(255,255,255,0.9);
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow: 0 10px 30px rgba(12,12,30,0.12);
+  }
+  input, button, select { padding: 10px; border-radius: 10px; border:1px solid #ccc; font-size:15px; width:100%; }
+  button { background: var(--accent); color: white; border: none; cursor: pointer; font-weight:600; transition:.2s; }
+  button:hover { background: #574bdb; }
+  .result-box { margin-top:12px; padding:15px; border-radius:12px; background: rgba(245,245,255,0.9); transition:0.4s; opacity:0; transform:translateY(14px);}
+  .result-box.show { opacity:1; transform:translateY(0); }
+  .chips { display:flex; flex-wrap:wrap; gap:10px; margin-top:12px;}
+  .chip { background: rgba(255,255,255,0.7); padding:10px; border-radius:10px; min-width:90px; text-align:center;}
+  .chip b { display:block; font-size:16px;}
+  .progress-container { margin-top:15px; background: rgba(0,0,0,0.1); height:20px; border-radius:10px; overflow:hidden; }
+  .progress-bar { height:100%; background: var(--accent); width:0%; text-align:center; color:white; font-weight:600; transition: width 1s ease; }
+  .tip { margin-top:12px; font-style:italic; color:#444;}
+  .avatar-container { display:flex; gap:10px; align-items:center; margin-bottom:12px;}
+  .avatar-preview { width:50px; height:50px; border-radius:50%; background:#eee; object-fit:cover;}
+  @media(max-width:900px){ .container{grid-template-columns:1fr;} }
+</style>
+</head>
+<body>
+<h1>Age Calculator Pro+</h1>
+<small>Personalized age calculator with tips & stats</small>
+
+<div class="container">
+  <!-- LEFT: Controls -->
+  <div class="card">
+    <div class="avatar-container">
+      <img id="avatarPreview" class="avatar-preview" src="" alt="Avatar">
+      <input type="file" id="avatarInput" accept="image/*">
+    </div>
+    <label for="themeColor">Pick theme color:</label>
+    <input type="color" id="themeColor" value="#6c63ff">
+    
+    <label for="birthDate">Birth Date</label>
+    <input type="date" id="birthDate">
+    
+    <button id="calcBtn">Calculate Age</button>
+    
+    <div style="margin-top:10px;">
+      <div class="muted">Live Clock: <span id="liveClock">—</span></div>
+      <div class="muted">Timezone: <span id="tzName"></span></div>
+    </div>
+  </div>
+
+  <!-- RIGHT: Results -->
+  <div class="card">
+    <div id="resultBox" class="result-box">
+      <div id="mainMessage">Enter birth date and click Calculate.</div>
+      <div id="subMessage" class="muted"></div>
+      <div class="chips" id="details" style="display:none;">
+        <div class="chip">Years<b id="yearsVal">0</b></div>
+        <div class="chip">Months<b id="monthsVal">0</b></div>
+        <div class="chip">Weeks<b id="weeksVal">0</b></div>
+        <div class="chip">Days<b id="daysVal">0</b></div>
+        <div class="chip">Hours<b id="hoursVal">0</b></div>
+        <div class="chip">Minutes<b id="minsVal">0</b></div>
+      </div>
+      <div class="progress-container">
+        <div class="progress-bar" id="lifeProgress">0%</div>
+      </div>
+      <div class="tip" id="tipText"></div>
+      <div style="margin-top:8px;" id="nextBirthday"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const birthInput = document.getElementById('birthDate');
+const calcBtn = document.getElementById('calcBtn');
+const resultBox = document.getElementById('resultBox');
+const mainMessage = document.getElementById('mainMessage');
+const subMessage = document.getElementById('subMessage');
+const details = document.getElementById('details');
+const yearsVal = document.getElementById('yearsVal');
+const monthsVal = document.getElementById('monthsVal');
+const weeksVal = document.getElementById('weeksVal');
+const daysVal = document.getElementById('daysVal');
+const hoursVal = document.getElementById('hoursVal');
+const minsVal = document.getElementById('minsVal');
+const nextBirthdayDiv = document.getElementById('nextBirthday');
+const progressBar = document.getElementById('lifeProgress');
+const tipText = document.getElementById('tipText');
+
+const avatarInput = document.getElementById('avatarInput');
+const avatarPreview = document.getElementById('avatarPreview');
+const themeColor = document.getElementById('themeColor');
+
+const liveClock = document.getElementById('liveClock');
+const tzName = document.getElementById('tzName');
+
+const LS_AVATAR = 'ageCalc_avatar';
+const LS_THEME = 'ageCalc_theme';
+const LS_BIRTH = 'ageCalc_birth';
+
+// --- Avatar & Theme ---
+function loadAvatarTheme(){
+  try{
+    const avatar = localStorage.getItem(LS_AVATAR);
+    if(avatar) avatarPreview.src = avatar;
+    const theme = localStorage.getItem(LS_THEME);
+    if(theme) { themeColor.value = theme; document.documentElement.style.setProperty('--accent', theme); }
+  }catch(e){}
+}
+loadAvatarTheme();
+
+avatarInput.addEventListener('change',(e)=>{
+  const file = e.target.files[0];
+  if(file){
+    const reader = new FileReader();
+    reader.onload = () => {
+      avatarPreview.src = reader.result;
+      localStorage.setItem(LS_AVATAR, reader.result);
+    };
+    reader.readAsDataURL(file);
+  }
+});
+
+themeColor.addEventListener('input',(e)=>{
+  const color = e.target.value;
+  document.documentElement.style.setProperty('--accent', color);
+  localStorage.setItem(LS_THEME,color);
+});
+
+// --- Live Clock ---
+function updateClock(){
+  const now = new Date();
+  liveClock.textContent = now.toLocaleString();
+  try{ tzName.textContent = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; }catch(e){}
+}
+updateClock();
+setInterval(updateClock,1000);
+
+// --- Age Tips ---
+const tips = [
+  "At 25, your brain is at its creative peak! 🧠",
+  "Remember to drink water 💧.",
+  "Take a short walk to boost focus 🚶‍♂️",
+  "Eat something healthy 🍎.",
+  "Smile! 😄 It's good for your mood.",
+  "Stretch for a few minutes 🧘‍♀️"
+];
+
+// --- Calculate Age ---
+function calculateAge(){
+  const b = birthInput.value;
+  if(!b){ alert("Select birth date!"); return; }
+  localStorage.setItem(LS_BIRTH,b);
+  const birth = new Date(b+'T00:00:00');
+  const now = new Date();
+  if(birth>now){ alert("Birth date cannot be future!"); return; }
+
+  // YEARS / MONTHS / DAYS
+  let years = now.getFullYear()-birth.getFullYear();
+  let months = now.getMonth()-birth.getMonth();
+  let days = now.getDate()-birth.getDate();
+  if(days<0){ months--; days+=new Date(now.getFullYear(), now.getMonth(),0).getDate();}
+  if(months<0){ years--; months+=12;}
+
+  const msDiff = now-birth;
+  const minutesTotal = Math.floor(msDiff/(1000*60));
+  const hoursTotal = Math.floor(msDiff/(1000*60*60));
+  const daysTotal = Math.floor(msDiff/(1000*60*60*24));
+  const weeksTotal = Math.floor(daysTotal/7);
+  const monthsTotalSafe = years*12+months;
+
+  // Next birthday
+  let nextBDay = new Date(now.getFullYear(),birth.getMonth(),birth.getDate());
+  if(nextBDay<=now){ nextBDay.setFullYear(now.getFullYear()+1);}
+  const daysUntil = Math.ceil((nextBDay-now)/(1000*60*60*24));
+  const weekday = nextBDay.toLocaleDateString(undefined,{weekday:'long'});
+  nextBirthdayDiv.innerHTML=`Next birthday: <b>${nextBDay.toLocaleDateString()}</b> (${weekday}) in <b>${daysUntil}</b> day${daysUntil!==1?'s':''}.`;
+
+  // Display
+  mainMessage.textContent = `🎉 You are ${years} years, ${months} months, ${days} days old.`;
+  subMessage.textContent = `${monthsTotalSafe} months • ${weeksTotal} weeks • ${daysTotal} days • ${hoursTotal} hours • ${minutesTotal} minutes`;
+  yearsVal.textContent=years;
+  monthsVal.textContent=monthsTotalSafe;
+  weeksVal.textContent=weeksTotal;
+  daysVal.textContent=daysTotal;
+  hoursVal.textContent=hoursTotal;
+  minsVal.textContent=minutesTotal;
+  details.style.display='flex';
+  resultBox.classList.add('show');
+
+  // Life progress bar
+  const percent = Math.min(100,(years+(months/12))/100*100);
+  progressBar.style.width=percent.toFixed(1)+'%';
+  progressBar.textContent=percent.toFixed(1)+'% of 100 yrs';
+
+  // Random tip
+  const tip = tips[Math.floor(Math.random()*tips.length)];
+  tipText.textContent=tip;
+}
+
+calcBtn.addEventListener('click',calculateAge);
+
+// Load saved birth
+try{ const saved = localStorage.getItem(LS_BIRTH); if(saved){ birthInput.value=saved; calculateAge();} }catch(e){}
+</script>
+</body>
+</html>
